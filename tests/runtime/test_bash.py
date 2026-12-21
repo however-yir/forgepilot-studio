@@ -14,6 +14,11 @@ from conftest import (
 from openhands.core.logger import openhands_logger as logger
 from openhands.events.action import CmdRunAction
 from openhands.events.observation import CmdOutputObservation, ErrorObservation
+from openhands.forgepilot.harness import (
+    ExecutionHarness,
+    HarnessObservationStatus,
+    HarnessPolicy,
+)
 from openhands.runtime.impl.cli.cli_runtime import CLIRuntime
 from openhands.runtime.impl.local.local_runtime import LocalRuntime
 from openhands.runtime.utils.bash_constants import TIMEOUT_MESSAGE_TEMPLATE
@@ -49,6 +54,33 @@ def _run_cmd_action(runtime, custom_command: str):
 # Get platform-appropriate command
 def get_platform_command(linux_cmd, windows_cmd):
     return windows_cmd if is_windows() else linux_cmd
+
+
+def test_execution_harness_with_runtime(temp_dir, runtime_cls, run_as_openhands):
+    runtime, _ = _load_runtime(temp_dir, runtime_cls, run_as_openhands)
+    try:
+        harness = ExecutionHarness(
+            policy=HarnessPolicy(blocked_targets=('echo blocked',)),
+            task_id='runtime-test',
+        )
+        denied = harness.execute(
+            CmdRunAction(command='echo blocked'), runtime.run_action
+        )
+        assert denied.observation.status == HarnessObservationStatus.DENIED
+        assert denied.runtime_observation is None
+
+        result = harness.execute(
+            CmdRunAction(command='echo allowed'), runtime.run_action
+        )
+        assert result.observation.status == HarnessObservationStatus.SUCCESS
+        assert isinstance(result.runtime_observation, CmdOutputObservation)
+        assert 'allowed' in result.runtime_observation.content
+        assert harness.audit_events_by_task('runtime-test') == [
+            denied.audit_event,
+            result.audit_event,
+        ]
+    finally:
+        _close_test_runtime(runtime)
 
 
 def test_bash_server(temp_dir, runtime_cls, run_as_openhands, dynamic_port):

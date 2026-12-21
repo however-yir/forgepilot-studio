@@ -249,14 +249,20 @@ jobs:
           # Add build attestations for better security
           sbom: true
 
-  # "All Runtime Tests Passed" is a required job for PRs to merge
-  # We can remove this once the config changes
-  runtime_tests_check_success:
-    name: All Runtime Tests Passed
-    runs-on: ubuntu-22.04
+  # Keep the protected check name tied to the actual runtime matrix.
+  runtime-image-legacy:
+    name: "Build Runtime Image (nikolaik/python-nodejs:python3.12-nodejs22-slim, nikolaik, linux/amd64,linux..."
+    needs: [define-matrix, ghcr_build_runtime]
+    if: always() && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/ext-v'))
+    runs-on: ubuntu-latest
     steps:
-      - name: All tests passed
-        run: echo "All runtime tests have passed successfully!"
+      - name: Require a successful runtime build including the Nikolaik image
+        env:
+          IMAGES: ${{ needs.define-matrix.outputs.base_image }}
+          BUILD_RESULT: ${{ needs.ghcr_build_runtime.result }}
+        run: |
+          test "$BUILD_RESULT" = success
+          jq -e 'any(.[]; .tag == "nikolaik" and .image == "nikolaik/python-nodejs:python3.12-nodejs22-slim")' <<< "$IMAGES"
 
   update_pr_description:
     name: Update PR Description

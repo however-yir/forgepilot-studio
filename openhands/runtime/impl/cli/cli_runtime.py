@@ -389,12 +389,13 @@ class CLIRuntime(Runtime):
             # Attempt to read any remaining data from stdout
             if process.stdout and not process.stdout.closed:
                 try:
-                    while line:
-                        line = process.stdout.readline()
-                        if line:
-                            output_lines.append(line)
-                            if self._shell_stream_callback:
-                                self._shell_stream_callback(line)
+                    # A fast command may exit before the first poll. Drain buffered
+                    # output without waiting for a child that inherited the pipe.
+                    os.set_blocking(process.stdout.fileno(), False)
+                    while line := process.stdout.readline():
+                        output_lines.append(line)
+                        if self._shell_stream_callback:
+                            self._shell_stream_callback(line)
                 except Exception as e:
                     logger.warning(
                         f'Error reading directly from stdout after loop for "{command}": {e}'
