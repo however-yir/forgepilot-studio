@@ -59,6 +59,8 @@ jobs:
       - name: Run Unit Tests
         run: PYTHONPATH=".:$PYTHONPATH" poetry run pytest --forked -n auto -s ./tests/unit --cov=openhands --cov-branch
         env:
+          # Use the model metadata shipped with the locked LiteLLM release.
+          LITELLM_LOCAL_MODEL_COST_MAP: "True"
           COVERAGE_FILE: ".coverage.${{ matrix.python-version }}"
       - name: Run Runtime Tests with CLIRuntime
         run: PYTHONPATH=".:$PYTHONPATH" TEST_RUNTIME=cli poetry run pytest -n 5 --reruns 2 --reruns-delay 3 -s tests/runtime/test_bash.py --cov=openhands --cov-branch
